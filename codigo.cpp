@@ -26,12 +26,20 @@
 #include <Adafruit_Sensor.h>
 #include <Adafruit_BMP280.h>
 
-// --- IDENTIFICACAO DO NO E PINOS (ESP32) ---
+// --- IDENTIFICACAO DO NO E PINOS ---
 const char* ID_JURADO = "JURADO_C"; // Teste inicial como entrada C (3.3V -> LV level shifter -> HV 5V)
-#define PIN_I2C_SDA 21              // SDA padrao da ESP32
-#define PIN_I2C_SCL 22              // SCL padrao da ESP32
-#define PIN_SAIDA_VOTO 25           // Saida digital 3.3V -> LV do conversor -> HV (5V) entrada C
-#define PIN_LED_STATUS 2            // LED onboard comum na ESP32 (ajuste se necessario)
+#if defined(ESP32)
+  #define PIN_I2C_SDA 21              // SDA padrao da ESP32
+  #define PIN_I2C_SCL 22              // SCL padrao da ESP32
+  #define PIN_SAIDA_VOTO 25           // Saida digital 3.3V -> LV do conversor -> HV (5V) entrada C
+  #define PIN_LED_STATUS 2            // LED onboard comum na ESP32 (ajuste se necessario)
+  #define SERIAL_BAUD 115200
+#else
+  // Arduino Pro Mini 3,3 V / 8 MHz (ATmega328P): I2C fixo em A4 (SDA) e A5 (SCL)
+  #define PIN_SAIDA_VOTO 4            // D4 (Piloto na bancada; codigo atual tem apenas 1 voto de apogeu)
+  #define PIN_LED_STATUS 13           // LED onboard do Pro Mini (D13)
+  #define SERIAL_BAUD 38400           // 38400 bps (0,16% de erro no clock de 8 MHz)
+#endif
 
 // --- CONFIGURACAO DO SENSOR E VOO ---
 Adafruit_BMP280 bmp;
@@ -153,7 +161,11 @@ void imprimirCabecalhoSerial() {
   Serial.println(F("=================================================================================="));
   Serial.print(F("TESTE "));
   Serial.print(ID_JURADO);
+#if defined(ESP32)
   Serial.println(F(" (BMP280 + ESP32 [SDA 21 / SCL 22] -> LEVEL SHIFTER -> VOTACAO 5V [ENTRADA C])"));
+#else
+  Serial.println(F(" (BMP280 + Pro Mini 3.3V/8MHz [SDA A4 / SCL A5] -> VOTACAO [D4])"));
+#endif
   Serial.println(F("Tempo(ms) | Jurado   | Estado           | AltRel(m) | MedAnt | MedRec | Vel(m/s) | VotoC"));
   Serial.println(F("=================================================================================="));
 }
@@ -166,14 +178,19 @@ void setup() {
   definirVoto(false);
   setLedStatus(false);
 
-  Serial.begin(115200);
+  Serial.begin(SERIAL_BAUD);
   delay(500);
   Serial.print(F("\nInicializando "));
   Serial.print(ID_JURADO);
+#if defined(ESP32)
   Serial.println(F(" na ESP32..."));
-
   // Inicializa o barramento I2C nos pinos 21 (SDA) e 22 (SCL)
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
+#else
+  Serial.println(F(" no Pro Mini 3.3V/8MHz..."));
+  // Inicializa o barramento I2C hardware (A4=SDA, A5=SCL)
+  Wire.begin();
+#endif
 
   bool sensorOk = bmp.begin(0x76);
   uint8_t enderecoUsado = 0x76;
